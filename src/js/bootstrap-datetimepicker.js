@@ -1426,6 +1426,7 @@
         picker.toggle = toggle;
 
         picker.show = show;
+        picker.place = place;
 
         picker.hide = hide;
 
