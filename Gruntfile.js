@@ -17,9 +17,9 @@ module.exports = function (grunt) {
                     ascii_only: true // jshint ignore:line
                 },
                 report: 'min',
-                preserveComments: function(node, comment) {
+                preserveComments: function (node, comment) {
                     // preserve comments that start with a bang
-                    return /^!/.test( comment.value );
+                    return /^!/.test(comment.value);
                 }
             }
         },
