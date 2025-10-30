@@ -382,10 +382,24 @@
                     offset = (component || element).offset(),
                     vertical = options.widgetPositioning.vertical,
                     horizontal = options.widgetPositioning.horizontal,
-                    parent;
+                    parent,
+                    isCustomParent = false,
+                    elementPosition,
+                    elementOffset,
+                    parentOffset,
+                    spaceBelow,
+                    spaceAbove,
+                    spaceRight,
+                    spaceLeft,
+                    cssProps,
+                    positioningParent,
+                    actualElementOffset,
+                    actualParentOffset,
+                    actualElementPosition;
 
                 if (options.widgetParent) {
                     parent = options.widgetParent.append(widget);
+                    isCustomParent = true;
                 } else if (element.is('input')) {
                     parent = element.after(widget).parent();
                 } else if (options.inline) {
@@ -396,23 +410,61 @@
                     element.children().first().after(widget);
                 }
 
+                // When using widgetParent, we need to calculate positions relative to the custom parent
+                if (isCustomParent) {
+                    elementOffset = offset;
+                    parentOffset = parent.offset();
+                    // Calculate element position relative to the custom parent
+                    elementPosition = {
+                        top: elementOffset.top - parentOffset.top,
+                        left: elementOffset.left - parentOffset.left
+                    };
+                } else {
+                    elementPosition = position;
+                    elementOffset = offset;
+                }
+
                 // Top and bottom logic
                 if (vertical === 'auto') {
-                    if (offset.top + widget.height() * 1.5 >= $(window).height() + $(window).scrollTop() &&
-                        widget.height() + element.outerHeight() < offset.top) {
-                        vertical = 'top';
+                    if (isCustomParent) {
+                        // For custom parent, check if widget fits below element within parent container
+                        spaceBelow = parent.height() - elementPosition.top - element.outerHeight();
+                        spaceAbove = elementPosition.top;
+                        if (spaceBelow < widget.height() && spaceAbove >= widget.height()) {
+                            vertical = 'top';
+                        } else {
+                            vertical = 'bottom';
+                        }
                     } else {
-                        vertical = 'bottom';
+                        // Original logic for non-custom parent
+                        if (elementOffset.top + widget.height() * 1.5 >= $(window).height() + $(window).scrollTop() &&
+                            widget.height() + element.outerHeight() < elementOffset.top) {
+                            vertical = 'top';
+                        } else {
+                            vertical = 'bottom';
+                        }
                     }
                 }
 
                 // Left and right logic
                 if (horizontal === 'auto') {
-                    if (parent.width() < offset.left + widget.outerWidth() / 2 &&
-                        offset.left + widget.outerWidth() > $(window).width()) {
-                        horizontal = 'right';
+                    if (isCustomParent) {
+                        // For custom parent, check if widget fits to the right of element within parent container
+                        spaceRight = parent.width() - elementPosition.left - element.outerWidth();
+                        spaceLeft = elementPosition.left;
+                        if (spaceRight < widget.outerWidth() && spaceLeft >= widget.outerWidth()) {
+                            horizontal = 'right';
+                        } else {
+                            horizontal = 'left';
+                        }
                     } else {
-                        horizontal = 'left';
+                        // Original logic for non-custom parent
+                        if (parent.width() < elementOffset.left + widget.outerWidth() / 2 &&
+                            elementOffset.left + widget.outerWidth() > $(window).width()) {
+                            horizontal = 'right';
+                        } else {
+                            horizontal = 'left';
+                        }
                     }
                 }
 
@@ -429,22 +481,43 @@
                 }
 
                 // find the first parent element that has a non-static css positioning
+                positioningParent = parent;
                 if (parent.css('position') === 'static') {
-                    parent = parent.parents().filter(function () {
+                    positioningParent = parent.parents().filter(function () {
                         return $(this).css('position') !== 'static';
                     }).first();
                 }
 
-                if (parent.length === 0) {
+                if (positioningParent.length === 0) {
                     throw new Error('datetimepicker component should be placed within a non-static positioned container');
                 }
 
-                widget.css({
-                    top: vertical === 'top' ? 'auto' : position.top + element.outerHeight(),
-                    bottom: vertical === 'top' ? parent.outerHeight() - (parent === element ? 0 : position.top) : 'auto',
-                    left: horizontal === 'left' ? (parent === element ? 0 : position.left) : 'auto',
-                    right: horizontal === 'left' ? 'auto' : parent.outerWidth() - element.outerWidth() - (parent === element ? 0 : position.left)
-                });
+                // Calculate CSS positioning
+                cssProps = {};
+
+                if (isCustomParent) {
+                    // For custom parent, recalculate positions relative to the actual positioning parent
+                    actualElementOffset = offset;
+                    actualParentOffset = positioningParent.offset();
+                    actualElementPosition = {
+                        top: actualElementOffset.top - actualParentOffset.top,
+                        left: actualElementOffset.left - actualParentOffset.left
+                    };
+
+                    // For custom parent, use the calculated relative positions
+                    cssProps.top = vertical === 'top' ? 'auto' : actualElementPosition.top + element.outerHeight();
+                    cssProps.bottom = vertical === 'top' ? positioningParent.outerHeight() - actualElementPosition.top : 'auto';
+                    cssProps.left = horizontal === 'left' ? actualElementPosition.left : 'auto';
+                    cssProps.right = horizontal === 'left' ? 'auto' : positioningParent.outerWidth() - actualElementPosition.left - element.outerWidth();
+                } else {
+                    // Original logic for non-custom parent
+                    cssProps.top = vertical === 'top' ? 'auto' : elementPosition.top + element.outerHeight();
+                    cssProps.bottom = vertical === 'top' ? positioningParent.outerHeight() - (positioningParent === element ? 0 : elementPosition.top) : 'auto';
+                    cssProps.left = horizontal === 'left' ? (positioningParent === element ? 0 : elementPosition.left) : 'auto';
+                    cssProps.right = horizontal === 'left' ? 'auto' : positioningParent.outerWidth() - element.outerWidth() - (positioningParent === element ? 0 : elementPosition.left);
+                }
+
+                widget.css(cssProps);
             },
 
             notifyEvent = function (e) {
